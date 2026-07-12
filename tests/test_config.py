@@ -1,0 +1,63 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from rakuten_tracker.config import load_settings
+
+
+class ConfigTests(unittest.TestCase):
+    def test_load_settings_reads_env_file(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env_file = Path(temp_dir) / ".env"
+            env_file.write_text(
+                "RAKUTEN_TRACKER_DB_PATH=custom.sqlite3\n"
+                "RAKUTEN_TRACKER_LOG_LEVEL=debug\n"
+                "RAKUTEN_TRACKER_LOG_FILE=\n"
+                "RAKUTEN_TRACKER_LOCK_FILE=custom.lock\n"
+                "RAKUTEN_API_TIMEOUT_SECONDS=5.5\n"
+                "RAKUTEN_CHECK_RETRY_ATTEMPTS=2\n"
+                "RAKUTEN_CHECK_RETRY_BASE_DELAY_SECONDS=0.25\n"
+                "RAKUTEN_APPLICATION_ID=app-id\n"
+                "RAKUTEN_ACCESS_KEY=access-key\n"
+                "NOTIFICATION_WEBHOOK_URL=https://example.test/webhook\n",
+                encoding="utf-8",
+            )
+            keys = [
+                "RAKUTEN_TRACKER_DB_PATH",
+                "RAKUTEN_TRACKER_LOG_LEVEL",
+                "RAKUTEN_TRACKER_LOG_FILE",
+                "RAKUTEN_TRACKER_LOCK_FILE",
+                "RAKUTEN_API_TIMEOUT_SECONDS",
+                "RAKUTEN_CHECK_RETRY_ATTEMPTS",
+                "RAKUTEN_CHECK_RETRY_BASE_DELAY_SECONDS",
+                "RAKUTEN_APPLICATION_ID",
+                "RAKUTEN_ACCESS_KEY",
+                "NOTIFICATION_WEBHOOK_URL",
+            ]
+            old_values = {key: os.environ.get(key) for key in keys}
+            for key in keys:
+                os.environ.pop(key, None)
+
+            try:
+                settings = load_settings(env_file)
+            finally:
+                for key, value in old_values.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+
+            self.assertEqual(settings.db_path.name, "custom.sqlite3")
+            self.assertEqual(settings.log_level, "DEBUG")
+            self.assertIsNone(settings.log_file)
+            self.assertEqual(settings.lock_file.name, "custom.lock")
+            self.assertEqual(settings.api_timeout_seconds, 5.5)
+            self.assertEqual(settings.check_retry_attempts, 2)
+            self.assertEqual(settings.check_retry_base_delay_seconds, 0.25)
+            self.assertEqual(settings.rakuten_application_id, "app-id")
+            self.assertEqual(settings.rakuten_access_key, "access-key")
+            self.assertEqual(
+                settings.notification_webhook_url,
+                "https://example.test/webhook",
+            )

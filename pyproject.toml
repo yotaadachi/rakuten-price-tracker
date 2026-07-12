@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rakuten-price-tracker"
+version = "0.1.0"
+description = "CLI batch app for tracking Rakuten Ichiba item prices."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+  { name = "Rakuten Price Tracker Contributors" }
+]
+dependencies = [
+  "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2",
+]
+
+[project.scripts]
+rakuten-tracker = "rakuten_tracker.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
