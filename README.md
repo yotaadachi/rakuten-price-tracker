@@ -109,9 +109,18 @@ Settings are loaded from environment variables or `.env`.
 - `RAKUTEN_ACCESS_KEY`: Rakuten Web Service Access Key.
 - `RAKUTEN_AFFILIATE_ID`: Optional Rakuten Affiliate ID.
 - `RAKUTEN_API_TIMEOUT_SECONDS`: API request timeout in seconds.
+- `RAKUTEN_API_FORCE_IPV4`: Set to `true` when Rakuten Web Service IP restrictions allow only the IPv4 address of the execution environment.
 - `RAKUTEN_CHECK_RETRY_ATTEMPTS`: Number of item-level API attempts, including the first attempt.
 - `RAKUTEN_CHECK_RETRY_BASE_DELAY_SECONDS`: Initial exponential backoff delay in seconds.
 - `NOTIFICATION_WEBHOOK_URL`: Optional notification webhook URL.
+- `NOTIFICATION_EMAIL_TO`: Optional email address for price alerts.
+- `SMTP_HOST`: SMTP server host for email notifications.
+- `SMTP_PORT`: SMTP server port.
+- `SMTP_USERNAME`: SMTP login username.
+- `SMTP_PASSWORD`: SMTP login password or app password.
+- `SMTP_FROM`: Sender email address.
+- `SMTP_USE_TLS`: Enable STARTTLS. Defaults to `true`.
+- `SMTP_USE_SSL`: Enable SMTP over SSL. Defaults to `false`.
 
 ## Scheduled Operation
 
@@ -136,6 +145,21 @@ current_price <= target_price
 ```
 
 To avoid repeated alerts, the same item at the same price is not notified again within 24 hours. If no webhook is configured, price history is still saved and notification sending is skipped.
+
+Email notifications can also be enabled with SMTP:
+
+```bash
+NOTIFICATION_EMAIL_TO=your-address@example.com
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=your-address@example.com
+SMTP_PASSWORD=your-app-password
+SMTP_FROM=your-address@example.com
+SMTP_USE_TLS=true
+SMTP_USE_SSL=false
+```
+
+For Gmail, use an app password instead of your normal Google account password. If both webhook and email settings are configured, alerts are sent to both destinations.
 
 ## Operational Logs
 

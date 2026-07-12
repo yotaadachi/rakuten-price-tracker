@@ -68,7 +68,40 @@ class RakutenApiClientTests(unittest.TestCase):
         self.assertEqual(query["accessKey"], ["access-key"])
         self.assertEqual(query["affiliateId"], ["affiliate-id"])
         self.assertEqual(query["itemCode"], ["shop:item"])
+        self.assertEqual(query["formatVersion"], ["2"])
         self.assertEqual(query["elements"], [",".join(DEFAULT_ELEMENTS)])
+
+    def test_fetch_item_by_code_supports_format_version_2_response(self):
+        def transport(_url, _timeout):
+            return json.dumps(
+                {
+                    "items": [
+                        {
+                            "itemCode": "shop:item",
+                            "itemName": "Test item",
+                            "itemPrice": 1980,
+                            "itemUrl": "https://item.rakuten.co.jp/shop/item/",
+                            "availability": 1,
+                            "postageFlag": 0,
+                            "pointRate": 3,
+                            "shopName": "Test shop",
+                            "shopCode": "shop",
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+
+        client = RakutenApiClient(
+            application_id="app-id",
+            access_key="access-key",
+            transport=transport,
+        )
+
+        item = client.fetch_item_by_code("shop:item")
+
+        self.assertEqual(item.item_code, "shop:item")
+        self.assertEqual(item.item_name, "Test item")
+        self.assertEqual(item.item_price, 1980)
 
     def test_missing_application_id_raises_credentials_error(self):
         client = RakutenApiClient(

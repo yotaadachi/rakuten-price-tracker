@@ -11,6 +11,17 @@ from rakuten_tracker.cli import main
 from rakuten_tracker.rakuten_api import RakutenApiCredentialsError, RakutenItem
 
 
+def notification_env_disabled():
+    return {
+        "NOTIFICATION_WEBHOOK_URL": "",
+        "NOTIFICATION_EMAIL_TO": "",
+        "SMTP_HOST": "",
+        "SMTP_USERNAME": "",
+        "SMTP_PASSWORD": "",
+        "SMTP_FROM": "",
+    }
+
+
 class FakeClient:
     def __init__(self, error=None):
         self.error = error
@@ -39,7 +50,7 @@ class CliListCheckTests(unittest.TestCase):
             db_path = Path(temp_dir) / "tracker.sqlite3"
             env = {
                 "RAKUTEN_TRACKER_DB_PATH": str(db_path),
-                "NOTIFICATION_WEBHOOK_URL": "",
+                **notification_env_disabled(),
             }
 
             with patch.dict(os.environ, env, clear=False):
@@ -85,7 +96,7 @@ class CliListCheckTests(unittest.TestCase):
                 os.environ,
                 {
                     "RAKUTEN_TRACKER_DB_PATH": str(db_path),
-                    "NOTIFICATION_WEBHOOK_URL": "",
+                    **notification_env_disabled(),
                 },
                 clear=False,
             ):
@@ -122,7 +133,7 @@ class CliListCheckTests(unittest.TestCase):
                 {
                     "RAKUTEN_TRACKER_DB_PATH": str(db_path),
                     "RAKUTEN_TRACKER_LOCK_FILE": str(lock_path),
-                    "NOTIFICATION_WEBHOOK_URL": "",
+                    **notification_env_disabled(),
                 },
                 clear=False,
             ):
@@ -146,7 +157,7 @@ class CliListCheckTests(unittest.TestCase):
                 os.environ,
                 {
                     "RAKUTEN_TRACKER_DB_PATH": str(db_path),
-                    "NOTIFICATION_WEBHOOK_URL": "",
+                    **notification_env_disabled(),
                 },
                 clear=False,
             ):

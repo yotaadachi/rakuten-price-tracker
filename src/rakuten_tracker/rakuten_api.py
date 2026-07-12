@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 from dataclasses import dataclass
+from contextlib import contextmanager
 from typing import Any, Callable, Dict, Optional
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -13,7 +15,7 @@ from rakuten_tracker.config import Settings
 logger = logging.getLogger(__name__)
 
 
-ICHIBA_ITEM_SEARCH_URL = "https://app.rakuten.co.jp/services/api/IchibaItem/Search/20220601"
+ICHIBA_ITEM_SEARCH_URL = "https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701"
 
 DEFAULT_ELEMENTS = (
     "itemCode",
@@ -99,6 +101,7 @@ class RakutenApiClient:
         *,
         endpoint: str = ICHIBA_ITEM_SEARCH_URL,
         timeout: float = 10.0,
+        force_ipv4: bool = False,
         transport: Optional[Transport] = None,
     ) -> None:
         self.application_id = application_id
@@ -106,6 +109,7 @@ class RakutenApiClient:
         self.affiliate_id = affiliate_id
         self.endpoint = endpoint
         self.timeout = timeout
+        self.force_ipv4 = force_ipv4
         self.transport = transport or _urlopen_transport
 
     @classmethod
@@ -120,6 +124,7 @@ class RakutenApiClient:
             access_key=settings.rakuten_access_key,
             affiliate_id=settings.rakuten_affiliate_id,
             timeout=settings.api_timeout_seconds,
+            force_ipv4=settings.api_force_ipv4,
             transport=transport,
         )
 
@@ -133,7 +138,11 @@ class RakutenApiClient:
         logger.debug("Fetching Rakuten item: item_code=%s", item_code)
 
         try:
-            raw_body = self.transport(url, self.timeout)
+            if self.force_ipv4:
+                with _force_ipv4_dns():
+                    raw_body = self.transport(url, self.timeout)
+            else:
+                raw_body = self.transport(url, self.timeout)
         except HTTPError as exc:
             message = _read_http_error_message(exc)
             if exc.code in {401, 403, 429}:
@@ -154,7 +163,7 @@ class RakutenApiClient:
             raise RakutenApiHttpError(str(exc.reason)) from exc
 
         payload = _parse_json(raw_body)
-        items = payload.get("Items")
+        items = payload.get("items", payload.get("Items"))
         if not isinstance(items, list):
             raise RakutenApiResponseError("Rakuten response does not contain Items")
         if not items:
@@ -162,14 +171,19 @@ class RakutenApiClient:
             raise RakutenItemNotFoundError(f"Rakuten item not found: {item_code}")
 
         first = items[0]
-        if not isinstance(first, dict) or not isinstance(first.get("Item"), dict):
+        if not isinstance(first, dict):
             raise RakutenApiResponseError("Rakuten response item is malformed")
 
-        return RakutenItem.from_api_item(first["Item"])
+        item_payload = first.get("Item", first.get("item", first))
+        if not isinstance(item_payload, dict):
+            raise RakutenApiResponseError("Rakuten response item is malformed")
+
+        return RakutenItem.from_api_item(item_payload)
 
     def _build_url(self, item_code: str) -> str:
         params = {
             "format": "json",
+            "formatVersion": "2",
             "applicationId": self.application_id,
             "accessKey": self.access_key,
             "itemCode": item_code,
@@ -183,6 +197,24 @@ class RakutenApiClient:
 def _urlopen_transport(url: str, timeout: float) -> bytes:
     with urlopen(url, timeout=timeout) as response:
         return response.read()
+
+
+@contextmanager
+def _force_ipv4_dns():
+    original_getaddrinfo = socket.getaddrinfo
+
+    def getaddrinfo_ipv4(*args, **kwargs):
+        return [
+            result
+            for result in original_getaddrinfo(*args, **kwargs)
+            if result[0] == socket.AF_INET
+        ]
+
+    socket.getaddrinfo = getaddrinfo_ipv4
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = original_getaddrinfo
 
 
 def _parse_json(raw_body: bytes) -> Dict[str, Any]:

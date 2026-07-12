@@ -13,7 +13,7 @@ from .db import (
     list_watch_items_with_latest_price,
 )
 from .logging_config import configure_logging
-from .notifier import WebhookNotifier
+from .notifier import CompositeNotifier, EmailNotifier, Notifier, WebhookNotifier
 from .rakuten_api import RakutenApiClient, RakutenApiError
 from .scheduler import FileLock, LockAlreadyHeldError
 from .url_parser import RakutenUrlError, parse_rakuten_item_url
@@ -132,11 +132,7 @@ def _check_command(_args: argparse.Namespace) -> int:
     init_db(settings.db_path)
 
     client = RakutenApiClient.from_settings(settings)
-    notifier = (
-        WebhookNotifier(settings.notification_webhook_url)
-        if settings.notification_webhook_url
-        else None
-    )
+    notifier = _build_notifier(settings)
     try:
         with FileLock(settings.lock_file):
             result = check_prices(
@@ -194,3 +190,48 @@ def _format_nullable(value: object) -> str:
     if value is None:
         return "-"
     return str(value)
+
+
+def _build_notifier(settings) -> Notifier | None:
+    notifiers: list[Notifier] = []
+    if settings.notification_webhook_url:
+        notifiers.append(WebhookNotifier(settings.notification_webhook_url))
+
+    email_is_partially_configured = any(
+        [
+            settings.notification_email_to,
+            settings.smtp_host,
+            settings.smtp_username,
+            settings.smtp_password,
+            settings.smtp_from,
+        ]
+    )
+    email_is_ready = (
+        settings.notification_email_to
+        and settings.smtp_host
+        and settings.smtp_from
+    )
+    if email_is_ready:
+        notifiers.append(
+            EmailNotifier(
+                smtp_host=settings.smtp_host,
+                smtp_port=settings.smtp_port,
+                smtp_from=settings.smtp_from,
+                smtp_to=settings.notification_email_to,
+                smtp_username=settings.smtp_username,
+                smtp_password=settings.smtp_password,
+                use_tls=settings.smtp_use_tls,
+                use_ssl=settings.smtp_use_ssl,
+            )
+        )
+    elif email_is_partially_configured:
+        logger.warning(
+            "Email notification is partially configured; "
+            "NOTIFICATION_EMAIL_TO, SMTP_HOST, and SMTP_FROM are required."
+        )
+
+    if not notifiers:
+        return None
+    if len(notifiers) == 1:
+        return notifiers[0]
+    return CompositeNotifier(notifiers)

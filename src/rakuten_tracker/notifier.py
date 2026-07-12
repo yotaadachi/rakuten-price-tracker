@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
+import smtplib
 from dataclasses import dataclass
+from email.message import EmailMessage
 from typing import Callable, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -12,6 +14,7 @@ from .rakuten_api import RakutenItem
 logger = logging.getLogger(__name__)
 
 WebhookTransport = Callable[[str, bytes, float], bytes]
+SmtpFactory = Callable[[str, int, float], smtplib.SMTP]
 
 
 class NotificationError(Exception):
@@ -70,6 +73,85 @@ class WebhookNotifier:
                 exc,
             )
             raise NotificationError(str(exc)) from exc
+
+
+class EmailNotifier:
+    channel = "email"
+
+    def __init__(
+        self,
+        *,
+        smtp_host: str,
+        smtp_port: int,
+        smtp_from: str,
+        smtp_to: str,
+        smtp_username: str | None = None,
+        smtp_password: str | None = None,
+        use_tls: bool = True,
+        use_ssl: bool = False,
+        timeout: float = 10.0,
+        smtp_factory: SmtpFactory | None = None,
+    ) -> None:
+        self.smtp_host = smtp_host
+        self.smtp_port = smtp_port
+        self.smtp_from = smtp_from
+        self.smtp_to = smtp_to
+        self.smtp_username = smtp_username
+        self.smtp_password = smtp_password
+        self.use_tls = use_tls
+        self.use_ssl = use_ssl
+        self.timeout = timeout
+        self.smtp_factory = smtp_factory or (
+            smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
+        )
+
+    def send(self, message: PriceAlertMessage) -> None:
+        email = EmailMessage()
+        email["Subject"] = (
+            f"楽天価格アラート: {message.display_name} "
+            f"{message.current_price:,}円"
+        )
+        email["From"] = self.smtp_from
+        email["To"] = self.smtp_to
+        email.set_content(_format_alert_text(message))
+
+        try:
+            with self.smtp_factory(
+                self.smtp_host,
+                self.smtp_port,
+                self.timeout,
+            ) as smtp:
+                if self.use_tls and not self.use_ssl:
+                    smtp.starttls()
+                if self.smtp_username and self.smtp_password:
+                    smtp.login(self.smtp_username, self.smtp_password)
+                smtp.send_message(email)
+        except (OSError, smtplib.SMTPException) as exc:
+            logger.warning(
+                "Failed to send price alert email: watch_item_id=%s error=%s",
+                message.watch_item_id,
+                exc,
+            )
+            raise NotificationError(str(exc)) from exc
+
+
+class CompositeNotifier:
+    def __init__(self, notifiers: list[Notifier]) -> None:
+        if not notifiers:
+            raise ValueError("notifiers must not be empty")
+        self.notifiers = notifiers
+        self.channel = ",".join(notifier.channel for notifier in notifiers)
+
+    def send(self, message: PriceAlertMessage) -> None:
+        errors = []
+        for notifier in self.notifiers:
+            try:
+                notifier.send(message)
+            except NotificationError as exc:
+                errors.append(f"{notifier.channel}: {exc}")
+
+        if errors:
+            raise NotificationError("; ".join(errors))
 
 
 def should_notify(

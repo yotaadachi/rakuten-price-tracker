@@ -21,12 +21,21 @@ class Settings:
     log_file: Optional[Path]
     lock_file: Path
     api_timeout_seconds: float
+    api_force_ipv4: bool
     check_retry_attempts: int
     check_retry_base_delay_seconds: float
     rakuten_application_id: Optional[str]
     rakuten_access_key: Optional[str]
     rakuten_affiliate_id: Optional[str]
     notification_webhook_url: Optional[str]
+    notification_email_to: Optional[str]
+    smtp_host: Optional[str]
+    smtp_port: int
+    smtp_username: Optional[str]
+    smtp_password: Optional[str]
+    smtp_from: Optional[str]
+    smtp_use_tls: bool
+    smtp_use_ssl: bool
 
 
 def load_settings(env_file: Optional[Path] = None) -> Settings:
@@ -46,6 +55,7 @@ def load_settings(env_file: Optional[Path] = None) -> Settings:
         log_file=_resolve_project_path(Path(log_file_value)) if log_file_value else None,
         lock_file=_resolve_project_path(lock_file),
         api_timeout_seconds=_positive_float_env("RAKUTEN_API_TIMEOUT_SECONDS", 10.0),
+        api_force_ipv4=_bool_env("RAKUTEN_API_FORCE_IPV4", False),
         check_retry_attempts=_positive_int_env("RAKUTEN_CHECK_RETRY_ATTEMPTS", 3),
         check_retry_base_delay_seconds=_positive_float_env(
             "RAKUTEN_CHECK_RETRY_BASE_DELAY_SECONDS",
@@ -55,6 +65,14 @@ def load_settings(env_file: Optional[Path] = None) -> Settings:
         rakuten_access_key=os.getenv("RAKUTEN_ACCESS_KEY") or None,
         rakuten_affiliate_id=os.getenv("RAKUTEN_AFFILIATE_ID") or None,
         notification_webhook_url=os.getenv("NOTIFICATION_WEBHOOK_URL") or None,
+        notification_email_to=os.getenv("NOTIFICATION_EMAIL_TO") or None,
+        smtp_host=os.getenv("SMTP_HOST") or None,
+        smtp_port=_positive_int_env("SMTP_PORT", 587),
+        smtp_username=os.getenv("SMTP_USERNAME") or None,
+        smtp_password=_optional_secret_env("SMTP_PASSWORD"),
+        smtp_from=os.getenv("SMTP_FROM") or os.getenv("SMTP_USERNAME") or None,
+        smtp_use_tls=_bool_env("SMTP_USE_TLS", True),
+        smtp_use_ssl=_bool_env("SMTP_USE_SSL", False),
     )
 
 
@@ -100,3 +118,22 @@ def _positive_float_env(name: str, default: float) -> float:
     if value <= 0:
         raise ValueError(f"{name} must be greater than 0")
     return value
+
+
+def _bool_env(name: str, default: bool) -> bool:
+    raw_value = os.getenv(name)
+    if raw_value is None or raw_value == "":
+        return default
+    normalized = raw_value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean")
+
+
+def _optional_secret_env(name: str) -> Optional[str]:
+    raw_value = os.getenv(name)
+    if not raw_value:
+        return None
+    return "".join(raw_value.split()) or None
